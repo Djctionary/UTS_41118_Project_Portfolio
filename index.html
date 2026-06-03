@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>document.documentElement.classList.add('js');</script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Co-speech Gestures from Humans to Humanoid Robots — Group 22</title>
+<meta name="description" content="An end-to-end pipeline transferring expressive human co-speech gestures to the NAO humanoid robot: GVHMR motion recovery, velocity-constrained IK retargeting, and BeyondMimic PPO tracking. UTS 41118, Group 22." />
+<meta property="og:title" content="Co-speech Gestures from Humans to Humanoid Robots" />
+<meta property="og:description" content="GVHMR → velocity-constrained IK retargeting → BeyondMimic RL tracking on NAO. UTS 41118 Group 22." />
+<meta property="og:type" content="website" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="static/css/style.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ============================ NAV ============================ -->
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="nav-brand">Co-speech Gestures → <span>NAO</span></div>
+    <div class="nav-links">
+      <a href="#overview">Overview</a>
+      <a href="#stage1">Motion Recovery</a>
+      <a href="#stage2">Retargeting</a>
+      <a href="#stage3">RL Tracking</a>
+      <a href="#results">Results</a>
+      <a href="#limitations">Limitations</a>
+      <a href="#team">Team</a>
+      <a href="#code">Code</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============================ HERO ============================ -->
+<header class="hero">
+  <video class="hero-bg" autoplay muted loop playsinline preload="auto">
+    <source src="static/videos/final/final.mp4" type="video/mp4" />
+  </video>
+  <div class="hero-overlay"></div>
+  <div class="hero-content">
+    <span class="eyebrow">UTS 41118 · Artificial Intelligence in Robotics · Group 22</span>
+    <h1>Co-speech Gestures from Humans to Humanoid Robots</h1>
+    <p class="subtitle">An End-to-End Retargeting &amp; Reinforcement-Learning Mimic Pipeline</p>
+    <div class="authors">
+      <a href="https://github.com/Djctionary" target="_blank" rel="noopener">Jiacheng Dong</a>
+      <a href="https://github.com/CurveLane" target="_blank" rel="noopener">Shanjin Li</a>
+    </div>
+    <p class="affil">University of Technology Sydney · Faculty of Engineering &amp; IT · 2026</p>
+    <div class="btn-row">
+      <a class="btn primary" href="#results">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Watch Results
+      </a>
+      <a class="btn ghost" href="#code">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        Code &amp; Repos
+      </a>
+      <a class="btn ghost" href="docs/presentation/A3_Presentation_V1.0.pdf" target="_blank" rel="noopener">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Slides (PDF)
+      </a>
+    </div>
+  </div>
+  <a class="scroll-cue" href="#overview" aria-label="Scroll to content">
+    <span>Scroll</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+  </a>
+</header>
+
+<!-- ============================ OVERVIEW ============================ -->
+<section id="overview">
+  <div class="wrap">
+    <div class="center">
+      <span class="eyebrow">Overview</span>
+      <h2 class="section-title">From a talking head on video to a stable robot gesture</h2>
+      <p class="section-sub">Co-speech gestures make human–robot interaction expressive and natural — but human and NAO bodies differ in degrees of freedom, limb proportions and joint limits, so human motion is <b>not directly transferable</b>. We bridge that gap with a three-stage pipeline that recovers 3D human motion from a single video, retargets it onto NAO with a velocity-constrained IK refinement, and learns a physics-based tracking policy.</p>
+    </div>
+
+    <div class="pipeline reveal">
+      <div class="stage-card">
+        <span class="tag">Stage 1</span>
+        <h3>Motion Recovery</h3>
+        <p>World-grounded 3D human motion recovered from a monocular video with <b>GVHMR</b>.</p>
+        <div class="io">video → SMPL-X</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="stage-card">
+        <span class="tag">Stage 2</span>
+        <h3>IK Retargeting</h3>
+        <p><b>GMR</b> baseline plus a wrist-velocity (<b>WV</b>) refinement maps motion onto NAO.</p>
+        <div class="io">SMPL-X → NAO traj.</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="stage-card">
+        <span class="tag">Stage 3</span>
+        <h3>RL Tracking</h3>
+        <p><b>BeyondMimic</b> PPO policy tracks the reference for stable embodied gestures.</p>
+        <div class="io">traj. → motor policy</div>
+      </div>
+    </div>
+
+    <div class="grid grid-3 reveal" style="margin-top:34px">
+      <div class="stat"><div class="big">3</div><div class="lbl">TED subjects carried end-to-end (Jensen · Musk · Zhihui)</div></div>
+      <div class="stat"><div class="big">1,464</div><div class="lbl">BEAT2 clips in the quantitative retargeting evaluation</div></div>
+      <div class="stat"><div class="big">24&nbsp;DOF</div><div class="lbl">Active NAO joints controlled by the RL tracking policy</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ STAGE 1 ============================ -->
+<section id="stage1" class="alt">
+  <div class="wrap">
+    <span class="eyebrow">Stage 1</span>
+    <h2 class="section-title">Video-based 3D motion recovery — GVHMR</h2>
+    <p class="section-sub">GVHMR recovers world-grounded 3D human motion from a single TED-talk video, producing an <span class="mono">SMPL-X</span> representation (body pose θ, shape β, and global root translation/orientation). The <b>in-camera</b> view shows the fit overlaid on the footage; the <b>global</b> view shows the same motion placed in a gravity-aligned world frame for downstream retargeting.</p>
+
+    <div class="tabs" data-tabgroup="gvhmr">
+      <button data-subject="jensen" class="active">Jensen</button>
+      <button data-subject="musk">Musk</button>
+      <button data-subject="zhihui">Zhihui</button>
+    </div>
+
+    <!-- one panel per subject; combined clip shows input | in-cam | global -->
+    <div data-panelgroup="gvhmr" data-subject="jensen">
+      <div class="video-card reveal">
+        <video src="static/videos/gvhmr/jensen/combined.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Jensen</b> — input footage · in-camera SMPL-X fit · world-grounded global motion</div>
+      </div>
+    </div>
+    <div data-panelgroup="gvhmr" data-subject="musk" style="display:none">
+      <div class="video-card reveal">
+        <video src="static/videos/gvhmr/musk/combined.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Musk</b> — input footage · in-camera SMPL-X fit · world-grounded global motion</div>
+      </div>
+    </div>
+    <div data-panelgroup="gvhmr" data-subject="zhihui" style="display:none">
+      <div class="video-card reveal">
+        <video src="static/videos/gvhmr/zhihui/combined.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Zhihui</b> — input footage · in-camera SMPL-X fit · world-grounded global motion</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ STAGE 2 ============================ -->
+<section id="stage2">
+  <div class="wrap">
+    <span class="eyebrow">Stage 2</span>
+    <h2 class="section-title">Inverse-kinematics retargeting with a wrist-velocity refinement</h2>
+    <p class="section-sub">Instead of copying incompatible human joint angles, IK optimises NAO's joint configuration so its links match the offset-adjusted human targets. On top of the <b>GMR</b> two-stage baseline we add a wrist-only refinement pass that tracks the human <em>wrist displacement</em> between frames while locking the floating-base root — a tunable knob trading smoothness against collision and expressiveness.</p>
+
+    <!-- IK math -->
+    <div class="grid grid-2">
+      <div class="card reveal"><div class="pad">
+        <h3>GMR baseline (two passes)</h3>
+        <p style="margin-bottom:12px">Match robot link position, then refine orientation, against the adjusted human target.</p>
+        <div class="eq">q₁ = argmin<sub>q</sub> ‖ p<sub>robot</sub>(q) − p̃<sub>target</sub> ‖²</div>
+        <div class="eq">q₂ = argmin<sub>q</sub> ‖ log( R<sub>robot</sub>(q) · R̃<sub>target</sub><sup>−1</sup> ) ‖²</div>
+      </div></div>
+      <div class="card reveal"><div class="pad">
+        <h3>Wrist-velocity refinement (WV)</h3>
+        <p style="margin-bottom:12px">A position-only pass drives each wrist by the source wrist displacement, with the root velocity locked to zero inside the QP.</p>
+        <div class="eq">p̂<sub>wrist</sub> = r<sub>0,wrist</sub> + ( h<sub>wrist,t</sub> − h<sub>wrist,t−1</sub> )</div>
+        <div class="eq">q<sub>WV</sub> = argmin<sub>q</sub> ‖ p<sub>r,wrist</sub>(q) − p̂<sub>wrist</sub> ‖²</div>
+      </div></div>
+    </div>
+
+    <!-- symbol legend -->
+    <div class="legend reveal">
+      <span class="legend-title">Notation</span>
+      <ul>
+        <li><b>q</b> — NAO joint configuration being solved</li>
+        <li><b>p<sub>robot</sub>(q)</b> — robot link position at configuration q</li>
+        <li><b>p̃<sub>target</sub>, R̃<sub>target</sub></b> — human target position / orientation after retargeting offsets</li>
+        <li><b>R<sub>robot</sub>(q)</b> — robot link orientation; <b>log(·)</b> — rotation-error (geodesic) on SO(3)</li>
+        <li><b>h<sub>wrist,t</sub></b> — human wrist position at frame t; <b>r<sub>0,wrist</sub></b> — previous robot wrist position</li>
+        <li><b>p̂<sub>wrist</sub></b> — wrist target from frame-to-frame human displacement</li>
+      </ul>
+    </div>
+
+    <!-- GMR demo videos -->
+    <h3 class="block-title">Retargeted NAO motion (GMR + WV refinement)</h3>
+    <div class="tabs" data-tabgroup="gmr">
+      <button data-subject="jensen" class="active">Jensen</button>
+      <button data-subject="musk">Musk</button>
+      <button data-subject="zhihui">Zhihui</button>
+    </div>
+    <div data-panelgroup="gmr" data-subject="jensen">
+      <div class="video-card reveal"><video src="static/videos/gmr/jensen.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Jensen</b> — gesture retargeted to the NAO skeleton (WV refinement)</div></div>
+    </div>
+    <div data-panelgroup="gmr" data-subject="musk" style="display:none">
+      <div class="video-card reveal"><video src="static/videos/gmr/musk.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Musk</b> — gesture retargeted to the NAO skeleton (WV refinement)</div></div>
+    </div>
+    <div data-panelgroup="gmr" data-subject="zhihui" style="display:none">
+      <div class="video-card reveal"><video src="static/videos/gmr/zhihui.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Zhihui</b> — gesture retargeted to the NAO skeleton (WV refinement)</div></div>
+    </div>
+
+    <!-- Quantitative evaluation -->
+    <h3 class="block-title">Quantitative evaluation — BEAT2, 1,464 clips</h3>
+    <p class="muted" style="font-size:1.05rem;margin-bottom:22px;max-width:780px">SMPL-X→NAO retargeting across BEAT2 (25 speakers, 8 emotions) under a WV cost sweep {1, 5, 10, 30}, scored for accuracy (MPJPE), smoothness (joint-jump &amp; max jump) and safety (self-collision).</p>
+
+    <div class="grid grid-2">
+      <div class="chart-card reveal">
+        <h3>WV cost sweep — the core trade-off</h3>
+        <p class="note">% change vs baseline. Cost 5 cuts joint-jump −34% for +0.3% MPJPE; higher costs cut collisions but re-introduce jitter.</p>
+        <div class="chart-holder"><canvas id="chart-costsweep"></canvas></div>
+      </div>
+      <div class="chart-card reveal">
+        <h3>Laban expressive descriptors</h3>
+        <p class="note">Normalised to human source (= 100%). NAO morphology compresses Weight/Time; WV shifts Flow and Space.</p>
+        <div class="chart-holder"><canvas id="chart-laban"></canvas></div>
+      </div>
+      <div class="chart-card reveal">
+        <h3>Accuracy by emotion (MPJPE)</h3>
+        <p class="note">Accuracy is stable across all eight emotions — sadness easiest, disgust hardest.</p>
+        <div class="chart-holder"><canvas id="chart-emotion"></canvas></div>
+      </div>
+      <div class="chart-card reveal">
+        <h3>Self-collision reduction (cost 30)</h3>
+        <p class="note">Collision-pair frame counts, baseline vs WV cost 30 — forearm/wrist–torso contacts drop ~18–20%.</p>
+        <div class="chart-holder"><canvas id="chart-collision"></canvas></div>
+      </div>
+    </div>
+
+    <!-- table fallback for the sweep -->
+    <h4 style="margin:34px 0 12px">Overall physical metrics (absolute)</h4>
+    <div class="table-wrap reveal">
+      <table>
+        <thead><tr><th>Backend</th><th>MPJPE (mm)</th><th>JJR</th><th>Max jump (rad)</th><th>SCR</th></tr></thead>
+        <tbody>
+          <tr><td>Baseline</td><td>66.968</td><td>4.56e-5</td><td>0.2861</td><td>0.2302</td></tr>
+          <tr><td>WV cost 1</td><td>66.978</td><td>4.14e-5</td><td>0.2758</td><td>0.2299</td></tr>
+          <tr><td>WV cost 5</td><td>67.179</td><td class="delta-good">3.01e-5</td><td class="delta-good">0.2317</td><td>0.2249</td></tr>
+          <tr><td>WV cost 10</td><td>67.610</td><td>4.83e-5</td><td>0.2368</td><td>0.2191</td></tr>
+          <tr><td>WV cost 30</td><td>68.464</td><td class="delta-bad">8.25e-5</td><td>0.2815</td><td class="delta-good">0.2143</td></tr>
+        </tbody>
+        <caption>Green = best, red = worst. Best smoothness at WV cost 5; lowest collision at cost 30.</caption>
+      </table>
+    </div>
+
+    <div class="callout reveal">
+      <p><b>Takeaway.</b> <b>Cost&nbsp;5</b> gives the smoothest playback (−34% joint-jump, +0.3% MPJPE); <b>cost&nbsp;30</b> minimises self-collision (−6.9%) but re-introduces jitter (+81% joint-jump).</p>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:26px">
+      <div class="card reveal"><div class="pad">
+        <h3>Method at a glance</h3>
+        <ul class="method-list">
+          <li>IK solved with the <b>daqp</b> QP solver, damping 5e-1.</li>
+          <li>WV pass tracks the <b>left/right wrists only</b>; the rest stays on the baseline solve.</li>
+          <li>Root velocity locked to zero in the QP (<span class="mono">G=[I;−I], h=0</span>), so the torso never drifts.</li>
+          <li>Retargeted at <b>30&nbsp;FPS</b>, SMPL-X source → NAO target.</li>
+          <li>Laban features taken after a <b>6&nbsp;Hz</b> Butterworth low-pass.</li>
+        </ul>
+      </div></div>
+      <div class="chart-card reveal">
+        <h3>BEAT2 emotion sample distribution</h3>
+        <p class="note">1,464 clips across 8 categories (neutral dominates the corpus).</p>
+        <div class="chart-holder"><canvas id="chart-dist"></canvas></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ STAGE 3 ============================ -->
+<section id="stage3" class="alt">
+  <div class="wrap">
+    <span class="eyebrow">Stage 3</span>
+    <h2 class="section-title">Physics-based RL tracking — BeyondMimic / PPO on NAO</h2>
+    <p class="section-sub">We adapt <b>BeyondMimic</b> from global trajectory replay to whole-body dynamic imitation for NAO in Isaac&nbsp;Lab. A PPO policy tracks the retargeted reference under physics, with NAO-specific wrist-velocity rewards and tightened torso/foot termination thresholds.</p>
+
+    <div class="grid grid-2">
+      <div class="card reveal"><div class="pad">
+        <h3>NAO adaptation</h3>
+        <div class="table-wrap" style="border:none">
+          <table class="setup-table">
+            <tbody>
+              <tr><td><b>Active joints</b></td><td>24 DOF — head, legs, shoulders, elbows, wrists</td></tr>
+              <tr><td><b>Passive joints</b></td><td>Fingers locked (weak/fixed PD)</td></tr>
+              <tr><td><b>Action scale</b></td><td>0.25 × effort / stiffness per group</td></tr>
+              <tr><td><b>Termination</b></td><td>Anchor &amp; end-effector height thresholds (0.15 m)</td></tr>
+              <tr><td><b>Contacts</b></td><td>Feet / wrists allowed</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div></div>
+      <div class="card reveal"><div class="pad">
+        <h3>PPO training setup</h3>
+        <div class="table-wrap" style="border:none">
+          <table class="setup-table">
+            <tbody>
+              <tr><td><b>Algorithm</b></td><td>RSL-RL PPO</td></tr>
+              <tr><td><b>Network</b></td><td>Actor/Critic MLP 512-256-128, ELU</td></tr>
+              <tr><td><b>Control freq.</b></td><td>50 Hz (dt 0.005, decimation 4)</td></tr>
+              <tr><td><b>Episode</b></td><td>10 s · 10,000 iterations</td></tr>
+              <tr><td><b>Rewards</b></td><td>Anchor pos/ori, body pos/ori, body &amp; <b>wrist</b> lin/ang velocity</td></tr>
+              <tr><td><b>Robustness</b></td><td>Empirical norm., adaptive LR + KL target, obs. noise</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div></div>
+    </div>
+
+    <h3 class="block-title">Training evidence (TensorBoard)</h3>
+    <div class="card reveal"><div class="pad" style="padding:14px">
+      <img src="static/images/tensorboard_training.png" alt="TensorBoard scalar curves for the three NAO wrist-velocity training runs" style="border-radius:8px" />
+      <div class="tb-legend">
+        <span><i style="background:#2f6fdb"></i>Jensen</span>
+        <span><i style="background:#d6453d"></i>Zhihui</span>
+        <span><i style="background:#e2b200"></i>Musk</span>
+      </div>
+      <p class="muted" style="font-size:1rem;margin:10px 4px 12px">TensorBoard scalars across the three WV runs, 10,000 iterations each. Full interactive logs are public on Weights&nbsp;&amp;&nbsp;Biases.</p>
+      <a class="btn primary" style="margin:0 4px" href="https://wandb.ai/NEUQ-Capstone/BeyondMimic/reports/NAO-Whole-Body-Motion-Retargeting-Training-Report--VmlldzoxNzEwNTU0NA?accessToken=vtve3h80zsfq21s51x5f8hywmsnhdr6a72hqkizwrv6xxl2e1s54jqf6bt8e3ju7" target="_blank" rel="noopener">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        View full W&amp;B report
+      </a>
+    </div></div>
+
+    <h3 class="block-title">Tracked NAO motion</h3>
+    <div class="tabs" data-tabgroup="rl">
+      <button data-subject="jensen" class="active">Jensen</button>
+      <button data-subject="musk">Musk</button>
+      <button data-subject="zhihui">Zhihui</button>
+    </div>
+    <div data-panelgroup="rl" data-subject="jensen">
+      <div class="video-card reveal"><video src="static/videos/rl_success/jensen.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Jensen</b> — PPO policy tracking the retargeted reference in Isaac&nbsp;Lab (most stable run)</div></div>
+    </div>
+    <div data-panelgroup="rl" data-subject="musk" style="display:none">
+      <div class="video-card reveal"><video src="static/videos/rl_success/musk.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Musk</b> — highest-reward run; expressive but higher reset risk</div></div>
+    </div>
+    <div data-panelgroup="rl" data-subject="zhihui" style="display:none">
+      <div class="video-card reveal"><video src="static/videos/rl_success/zhihui.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Zhihui</b> — longest peak episode length around iteration 6,000</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ RESULTS ============================ -->
+<section id="results">
+  <div class="wrap">
+    <span class="eyebrow">Results</span>
+    <h2 class="section-title">Per-subject RL tracking outcomes</h2>
+    <p class="section-sub">Three motions trained for 10,000 PPO iterations each. <b>Jensen</b> is the most stable (lowest tracking error, near-zero anchor resets); <b>Musk</b> reaches the highest reward but at higher torso/foot deviation risk; <b>Zhihui</b> peaks early.</p>
+
+    <div class="stats reveal">
+      <div class="stat"><div class="big">15.3–16.9</div><div class="lbl">Final reward range across the three runs</div></div>
+      <div class="stat"><div class="big">0.080 m</div><div class="lbl">Best final body-position error (Jensen)</div></div>
+      <div class="stat"><div class="big">−34%</div><div class="lbl">Joint-jump reduction from WV refinement (cost 5)</div></div>
+      <div class="stat"><div class="big">0.00</div><div class="lbl">Anchor-position termination rate for Jensen</div></div>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:30px">
+      <div class="chart-card reveal">
+        <h3>Final vs peak reward</h3>
+        <p class="note">Musk &amp; Zhihui reach higher peaks but regress; Jensen converges steadier.</p>
+        <div class="chart-holder"><canvas id="chart-rl-reward"></canvas></div>
+      </div>
+      <div class="chart-card reveal">
+        <h3>Tracking error vs reset risk</h3>
+        <p class="note">Lower bars = better tracking; the red line is the end-effector termination rate.</p>
+        <div class="chart-holder"><canvas id="chart-rl-err"></canvas></div>
+      </div>
+    </div>
+
+    <h4 style="margin:34px 0 12px">Final metrics per subject</h4>
+    <div class="table-wrap reveal">
+      <table>
+        <thead><tr><th>Subject</th><th>Final reward</th><th>Peak reward</th><th>Anchor pos err (m)</th><th>Body pos err (m)</th><th>Lin-vel err</th><th>Ang-vel err</th></tr></thead>
+        <tbody>
+          <tr><td>Jensen</td><td>15.27</td><td>19.60</td><td class="delta-good">0.145</td><td class="delta-good">0.080</td><td class="delta-good">0.490</td><td class="delta-good">2.163</td></tr>
+          <tr><td>Zhihui</td><td>16.10</td><td>23.33</td><td>0.231</td><td>0.120</td><td>0.757</td><td>2.976</td></tr>
+          <tr><td>Musk</td><td class="delta-good">16.85</td><td class="delta-good">23.62</td><td class="delta-bad">0.271</td><td>0.126</td><td>0.958</td><td>3.576</td></tr>
+        </tbody>
+        <caption>Green = best, red = worst per column.</caption>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ LIMITATIONS ============================ -->
+<section id="limitations" class="alt">
+  <div class="wrap">
+    <span class="eyebrow">Limitations &amp; Analysis</span>
+    <h2 class="section-title">Where it breaks — and why</h2>
+    <p class="section-sub">The pipeline is end-to-end functional, but RL tracking is <b>not yet stable for every gesture</b>. Fast wrist motions and velocity-sensitive gestures remain difficult to reproduce, and some runs drift or fall. We show the failure cases honestly below.</p>
+
+    <div class="callout warn reveal">
+      <p class="q">"The core cause is the sim model: NAO's mass, inertia, joint limits and PD gains in Isaac&nbsp;Sim are not yet matched to the real robot, so PPO maximises reward without converging to physically stable, high-fidelity motion."</p>
+    </div>
+    <p style="max-width:800px;color:var(--ink-soft);font-size:1.08rem">
+      The diagnostics agree: <b>Musk</b> has the highest reward yet by far the highest anchor-reset rate (0.875 vs ~0 for Jensen) and an end-effector termination rate above 1.0 — the torso/feet keep deviating while the policy is still acting. That reward-vs-fidelity gap points to an under-specified dynamics model, not an under-trained policy.
+    </p>
+
+    <h3 class="block-title">Failure demonstrations</h3>
+    <div class="tabs" data-tabgroup="fail">
+      <button data-subject="jensen" class="active">Jensen</button>
+      <button data-subject="musk">Musk</button>
+      <button data-subject="zhihui">Zhihui</button>
+    </div>
+    <div data-panelgroup="fail" data-subject="jensen">
+      <div class="video-card reveal"><video src="static/videos/rl_failure/jensen.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Jensen</b> — instability / drift under fast or velocity-sensitive gesture segments</div></div>
+    </div>
+    <div data-panelgroup="fail" data-subject="musk" style="display:none">
+      <div class="video-card reveal"><video src="static/videos/rl_failure/musk.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Musk</b> — torso/foot deviation triggers termination despite high reward</div></div>
+    </div>
+    <div data-panelgroup="fail" data-subject="zhihui" style="display:none">
+      <div class="video-card reveal"><video src="static/videos/rl_failure/zhihui.mp4" controls muted loop playsinline preload="metadata"></video>
+        <div class="video-cap"><b>Zhihui</b> — loss of balance on rapid upper-body motion</div></div>
+    </div>
+
+    <div class="grid grid-3 reveal" style="margin-top:30px">
+      <div class="card"><div class="pad"><h3>Future work · 1</h3><p>Calibrate NAO's URDF mass/inertia, joint limits and PD gains against the real platform to close the sim-to-real dynamics gap.</p></div></div>
+      <div class="card"><div class="pad"><h3>Future work · 2</h3><p>Add velocity-aware terms (limb linear/angular acceleration) to the RL objective for better motion-dynamics constraints.</p></div></div>
+      <div class="card"><div class="pad"><h3>Future work · 3</h3><p>Test on more co-speech gesture samples and benchmark against the Unitree&nbsp;G1 platform.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ TEAM ============================ -->
+<section id="team">
+  <div class="wrap center">
+    <span class="eyebrow">Team</span>
+    <h2 class="section-title">Group 22</h2>
+    <p class="section-sub">University of Technology Sydney · 41118 Artificial Intelligence in Robotics</p>
+    <div class="team">
+      <div class="member reveal">
+        <img src="static/images/team/jiacheng-dong.jpg" alt="Jiacheng Dong" />
+        <h3>Jiacheng Dong</h3>
+        <div class="role">Software Engineering · Robotics</div>
+        <p class="task">GVHMR motion recovery &amp; retargeting — cross-embodiment IK design and tuning for NAO.</p>
+        <a class="gh" href="https://github.com/Djctionary" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C18.3 4.6 19.3 5 19.3 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg>
+          github.com/Djctionary
+        </a>
+      </div>
+      <div class="member reveal">
+        <img src="static/images/team/shanjin-li.jpg" alt="Shanjin Li" />
+        <h3>Shanjin Li</h3>
+        <div class="role">Software Engineering · Biomedical</div>
+        <p class="task">Reinforcement-learning tracking-policy training in Isaac&nbsp;Sim / Isaac&nbsp;Lab.</p>
+        <a class="gh" href="https://github.com/CurveLane" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C18.3 4.6 19.3 5 19.3 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.6.8.5 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg>
+          github.com/CurveLane
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ CODE / REFERENCES ============================ -->
+<section id="code" class="alt">
+  <div class="wrap">
+    <span class="eyebrow">Code</span>
+    <h2 class="section-title">Repositories</h2>
+    <p class="section-sub">Each pipeline stage builds on an open-source project. Our forks add NAO support; installation and run commands are in each repository's README.</p>
+    <div class="grid grid-3">
+      <div class="card reveal"><div class="pad">
+        <span class="pill">Stage 1</span>
+        <h3 style="margin-top:10px">GVHMR</h3>
+        <p>World-grounded human motion recovery (upstream, ZJU3DV).</p>
+        <p style="margin-top:10px"><a href="https://github.com/zju3dv/GVHMR" target="_blank" rel="noopener">github.com/zju3dv/GVHMR ↗</a></p>
+      </div></div>
+      <div class="card reveal"><div class="pad">
+        <span class="pill">Stage 2</span>
+        <h3 style="margin-top:10px">GMR</h3>
+        <p>General Motion Retargeting + BEAT2→NAO + wrist-velocity (WV) refinement.</p>
+        <p style="margin-top:10px"><a href="https://github.com/Djctionary/GMR" target="_blank" rel="noopener">github.com/Djctionary/GMR ↗</a></p>
+      </div></div>
+      <div class="card reveal"><div class="pad">
+        <span class="pill">Stage 3</span>
+        <h3 style="margin-top:10px">whole_body_tracking</h3>
+        <p>BeyondMimic fork with NAO task, rewards and play tooling (Isaac&nbsp;Lab).</p>
+        <p style="margin-top:10px"><a href="https://github.com/Djctionary/whole_body_tracking" target="_blank" rel="noopener">github.com/Djctionary/whole_body_tracking ↗</a></p>
+      </div></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================ FAREWELL ============================ -->
+<section class="farewell">
+  <div class="wrap">
+    <h2>Thanks for watching!</h2>
+    <p>An end-to-end pipeline from a single video to an embodied NAO gesture — Group 22.</p>
+    <img src="static/images/nao.png" alt="NAO robot waving goodbye" />
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="flinks">
+      <a href="https://github.com/Djctionary/whole_body_tracking" target="_blank" rel="noopener">RL Code</a>
+      <a href="https://github.com/Djctionary/GMR" target="_blank" rel="noopener">Retargeting Code</a>
+      <a href="docs/presentation/A3_Presentation_V1.0.pdf" target="_blank" rel="noopener">Slides</a>
+    </div>
+    <div>Group 22 — Jiacheng Dong &amp; Shanjin Li · UTS 41118 Artificial Intelligence in Robotics · 2026</div>
+    <div class="credit">Website designed &amp; built with Claude (Anthropic)</div>
+  </div>
+</footer>
+
+<!-- floating back-to-top -->
+<button id="toTop" class="to-top" aria-label="Back to top" title="Back to top">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
+</button>
+
+<script src="static/data/charts.js"></script>
+<script src="static/js/main.js"></script>
+</body>
+</html>
